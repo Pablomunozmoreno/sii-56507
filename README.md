@@ -18,8 +18,6 @@ Material docente de la asignatura **Sistemas Informáticos Industriales** de la 
 **Asignatura:** Sistemas Informáticos Industriales
 **Autor:** Pablo Muñoz Moreno
 
-## Descripción
-
 Este repositorio contiene el código de un juego de tenis interactivo en modo local para dos jugadores, desarrollado en C++ con las bibliotecas gráficas OpenGL y GLUT. El proyecto se desarrolla de forma incremental a lo largo de las prácticas de la asignatura, trabajando con el sistema operativo Linux, la compilación con CMake/Make, el control de versiones con Git y la comunicación entre procesos.
 
 ## Práctica 1: Entorno de desarrollo bajo Linux
@@ -27,7 +25,7 @@ Este repositorio contiene el código de un juego de tenis interactivo en modo lo
 - Familiarización con Linux y sus comandos básicos.
 - Uso de Git (control de versiones), CMake (configuración de la compilación) y Make (compilación).
 - Movimiento de las raquetas y de la esfera, haciendo el juego interactivo.
-- Controles: raqueta izquierda con `w` / `s`, raqueta derecha con `o` / `l`.
+- Controles: raqueta izquierda con `w` / `s` (en la práctica 3 pasa a controlarla el bot), raqueta derecha con `o` / `l`.
 
 ## Práctica 2: Comunicación mediante tuberías con nombre (FIFO)
 
@@ -52,6 +50,25 @@ Primero se debe ejecutar el logger y, en otra terminal, el juego:
     Jugador 1 marca 1 punto, lleva un total de 1 puntos.
     Jugador 2 marca 1 punto, lleva un total de 1 puntos.
     Jugador 2 marca 1 punto, lleva un total de 2 puntos.
+
+
+## Práctica 3: Comunicación mediante ficheros proyectados en memoria
+
+- Nuevo programa **bot**, que controla automáticamente la raqueta izquierda.
+- El **tenis** crea el fichero `datos` y lo proyecta en memoria (`open`, `ftruncate`, `mmap`) con la estructura `DatosMemCompartida` (esfera, raqueta1 y acción).
+- En cada `OnTimer()` el tenis actualiza esos datos y aplica la acción decidida por el bot (arriba, abajo o nada).
+- El bot lee la posición de la pelota y la raqueta cada 25 ms y decide la acción.
+- Se ha añadido el ejecutable `bot` en el `CMakeLists.txt`.
+
+### Ejecución
+
+Los tres programas se ejecutan desde la carpeta `build`, cada uno en su terminal y en este orden:
+
+    ./logger
+    ./tenis
+    ./bot
+
+La raqueta izquierda la controla el bot y la derecha el jugador con `o` / `l`.
 
 ---
 

@@ -2,3 +2,7 @@ workspace/build/
 build/
 *.o
 .DS_Store
+workspace/src/CMakeFiles/
+workspace/src/CMakeCache.txt
+workspace/src/Makefile
+workspace/src/cmake_install.cmake

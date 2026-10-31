@@ -14,7 +14,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
+#include <sys/mman.h>
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
@@ -27,6 +27,7 @@ CMundo::CMundo()
 CMundo::~CMundo()
 {
 close(fd);
+munmap(pdatos, sizeof(DatosMemCompartida));
 }
 
 void CMundo::InitGL()
@@ -120,6 +121,19 @@ void CMundo::OnDraw()
 
 void CMundo::OnTimer(int value)
 {	
+
+// Actualizar los datos compartidos con el bot
+	pdatos->esfera = esfera;
+	pdatos->raqueta1 = jugador1;
+
+	// Aplicar la acción decidida por el bot
+	if (pdatos->accion == 1)
+		OnKeyboardDown('w', 0, 0);
+	else if (pdatos->accion == -1)
+		OnKeyboardDown('s', 0, 0);
+	else
+		jugador1.velocidad.y = 0;
+
 	jugador1.Mueve(0.025f);
 	jugador2.Mueve(0.025f);
 	esfera.Mueve(0.025f);
@@ -219,7 +233,18 @@ void CMundo::Init()
     if (fd < 0) {
         perror("No se pudo abrir la tuberia para escritura");
 
-
 }
+
+// Fichero proyectado en memoria
+	int fdmem = open("datos", O_RDWR | O_CREAT | O_TRUNC, 0666);
+	if (fdmem < 0) {
+		perror("No se pudo crear el fichero datos");
+	}
+	ftruncate(fdmem, sizeof(DatosMemCompartida));
+	pdatos = (DatosMemCompartida *) mmap(NULL, sizeof(DatosMemCompartida),
+	                                     PROT_READ | PROT_WRITE, MAP_SHARED, fdmem, 0);
+	close(fdmem);
+	pdatos->accion = 0;
+
 }
 
