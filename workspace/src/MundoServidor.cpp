@@ -1,7 +1,7 @@
 // Mundo.cpp: implementation of the CMundo class.
 //
 //////////////////////////////////////////////////////////////////////#include <fstream>
-#include "Mundo.h"
+#include "MundoServidor.h"
 #include "glut.h"
 
 #include <stdlib.h>
@@ -27,7 +27,9 @@ CMundo::CMundo()
 CMundo::~CMundo()
 {
 close(fd);
-munmap(pdatos, sizeof(DatosMemCompartida));
+close(fd_coord);
+	close(fd_teclas);
+	unlink("fifo_coord");
 }
 
 void CMundo::InitGL()
@@ -120,20 +122,7 @@ void CMundo::OnDraw()
 }
 
 void CMundo::OnTimer(int value)
-{	
-
-// Actualizar los datos compartidos con el bot
-	pdatos->esfera = esfera;
-	pdatos->raqueta1 = jugador1;
-
-	// Aplicar la acción decidida por el bot
-	if (pdatos->accion == 1)
-		OnKeyboardDown('w', 0, 0);
-	else if (pdatos->accion == -1)
-		OnKeyboardDown('s', 0, 0);
-	else
-		jugador1.velocidad.y = 0;
-
+{
 	jugador1.Mueve(0.025f);
 	jugador2.Mueve(0.025f);
 	esfera.Mueve(0.025f);
@@ -148,38 +137,49 @@ void CMundo::OnTimer(int value)
 	jugador1.Rebota(esfera);
 	jugador2.Rebota(esfera);
 
-if(fondo_izq.Rebota(esfera))
-{
-        esfera.centro.x=0;
-        esfera.centro.y=rand()/(float)RAND_MAX;
-        esfera.velocidad.x=2+2*rand()/(float)RAND_MAX;
-        esfera.velocidad.y=2+2*rand()/(float)RAND_MAX;
-        puntos2++;
+	if(fondo_izq.Rebota(esfera))
+	{
+		esfera.centro.x=0;
+		esfera.centro.y=rand()/(float)RAND_MAX;
+		esfera.velocidad.x=2+2*rand()/(float)RAND_MAX;
+		esfera.velocidad.y=2+2*rand()/(float)RAND_MAX;
+		puntos2++;
 
-        char mensaje[100];
-        sprintf(mensaje, "Jugador 2 marca 1 punto, lleva un total de %d puntos.", puntos2);
-        write(fd, mensaje, strlen(mensaje) + 1);
-        if(puntos2>=3){
-close(fd);
-exit(0);}
-}
+		char mensaje[100];
+		sprintf(mensaje, "Jugador 2 marca 1 punto, lleva un total de %d puntos.", puntos2);
+		write(fd, mensaje, strlen(mensaje) + 1);
+		if(puntos2>=3){
+			close(fd);
+			exit(0);
+		}
+	}
 
-if(fondo_dcho.Rebota(esfera))
-{
-        esfera.centro.x=0;
-        esfera.centro.y=rand()/(float)RAND_MAX;
-        esfera.velocidad.x=-2-2*rand()/(float)RAND_MAX;
-        esfera.velocidad.y=-2-2*rand()/(float)RAND_MAX;
-        puntos1++;
+	if(fondo_dcho.Rebota(esfera))
+	{
+		esfera.centro.x=0;
+		esfera.centro.y=rand()/(float)RAND_MAX;
+		esfera.velocidad.x=-2-2*rand()/(float)RAND_MAX;
+		esfera.velocidad.y=-2-2*rand()/(float)RAND_MAX;
+		puntos1++;
 
-        char mensaje[100];
-        sprintf(mensaje, "Jugador 1 marca 1 punto, lleva un total de %d puntos.", puntos1);
-        write(fd, mensaje, strlen(mensaje) + 1);
-if(puntos1>=3){
-close(fd);
-exit(0);}
+		char mensaje[100];
+		sprintf(mensaje, "Jugador 1 marca 1 punto, lleva un total de %d puntos.", puntos1);
+		write(fd, mensaje, strlen(mensaje) + 1);
+		if(puntos1>=3){
+			close(fd);
+			exit(0);
+		}
+	}
 
-}
+	// Enviar las coordenadas al cliente (mensaje de tamaño fijo)
+	char cad[200];
+	memset(cad, 0, sizeof(cad));
+	sprintf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
+		esfera.centro.x, esfera.centro.y,
+		jugador1.x1, jugador1.y1, jugador1.x2, jugador1.y2,
+		jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2,
+		puntos1, puntos2);
+	write(fd_coord, cad, sizeof(cad));
 }
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
@@ -192,19 +192,48 @@ void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 	case 'w':jugador1.velocidad.y=4;break;
 	case 'l':jugador2.velocidad.y=-4;break;
 	case 'o':jugador2.velocidad.y=4;break;
+	}
+}
 
+void* hilo_comandos(void* d)
+{
+	CMundo* p = (CMundo*) d;
+	p->RecibeComandosJugador();
+	return NULL;
+}
+
+void CMundo::RecibeComandosJugador()
+{
+	// Abrir la FIFO de teclas en modo lectura (solo se bloquea este hilo)
+	fd_teclas = open("fifo_teclas", O_RDONLY);
+	if (fd_teclas < 0) {
+		perror("No se pudo abrir fifo_teclas para lectura");
+		return;
+	}
+
+	while (1) {
+		usleep(10);
+		char cad[100];
+		int n = read(fd_teclas, cad, sizeof(cad));
+		if (n <= 0) break;   // el cliente ha cerrado la tuberia
+		unsigned char key;
+		sscanf(cad, "%c", &key);
+		if(key=='s')jugador1.velocidad.y=-4;
+		if(key=='w')jugador1.velocidad.y=4;
+		if(key=='l')jugador2.velocidad.y=-4;
+		if(key=='o')jugador2.velocidad.y=4;
 	}
 }
 
 void CMundo::Init()
 {
 	Plano p;
-//pared inferior
+	//pared inferior
 	p.x1=-7;p.y1=-5;
 	p.x2=7;p.y2=-5;
 	paredes.push_back(p);
 
-//superior
+	//superior
 	p.x1=-7;p.y1=5;
 	p.x2=7;p.y2=5;
 	paredes.push_back(p);
@@ -226,25 +255,31 @@ void CMundo::Init()
 	jugador2.g=0;
 	jugador2.x1=6;jugador2.y1=-1;
 	jugador2.x2=6;jugador2.y2=1;
-        esfera.velocidad.x=3.0f;
-        esfera.velocidad.y=3.0f;
-// Abrir la tubería en modo escritura
-    fd = open("tuberia", O_WRONLY);
-    if (fd < 0) {
-        perror("No se pudo abrir la tuberia para escritura");
 
-}
+	esfera.velocidad.x=3.0f;
+	esfera.velocidad.y=3.0f;
 
-// Fichero proyectado en memoria
-	int fdmem = open("datos", O_RDWR | O_CREAT | O_TRUNC, 0666);
-	if (fdmem < 0) {
-		perror("No se pudo crear el fichero datos");
+	puntos1=0;
+	puntos2=0;
+	fd_teclas=-1;
+
+	// Abrir la tuberia del logger en modo escritura
+	fd = open("tuberia", O_WRONLY);
+	if (fd < 0) {
+		perror("No se pudo abrir la tuberia para escritura");
 	}
-	ftruncate(fdmem, sizeof(DatosMemCompartida));
-	pdatos = (DatosMemCompartida *) mmap(NULL, sizeof(DatosMemCompartida),
-	                                     PROT_READ | PROT_WRITE, MAP_SHARED, fdmem, 0);
-	close(fdmem);
-	pdatos->accion = 0;
 
+	// Crear la FIFO de coordenadas (servidor -> cliente) y abrirla en modo escritura
+	unlink("fifo_coord");
+	if (mkfifo("fifo_coord", 0666) < 0) {
+		perror("No se pudo crear fifo_coord");
+	}
+	fd_coord = open("fifo_coord", O_WRONLY);
+	if (fd_coord < 0) {
+		perror("No se pudo abrir fifo_coord para escritura");
+	}
+
+	// Crear el hilo que recibe las teclas del cliente
+	pthread_create(&thid1, NULL, hilo_comandos, this);
 }
 

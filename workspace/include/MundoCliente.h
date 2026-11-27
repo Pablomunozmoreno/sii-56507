@@ -37,7 +37,8 @@ public:
 
 	int puntos1;
 	int puntos2;
-        int fd;
+        int fd_coord;
+	int fd_teclas;
 DatosMemCompartida *pdatos;
 };
 

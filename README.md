@@ -70,6 +70,15 @@ Los tres programas se ejecutan desde la carpeta `build`, cada uno en su terminal
 
 La raqueta izquierda la controla el bot y la derecha el jugador con `o` / `l`.
 
+## Práctica 4: Concurrencia (cliente y servidor)
+
+- El programa `tenis` se divide en dos: **servidor** (`servidor.cpp`, `MundoServidor`) y **cliente** (`cliente.cpp`, `MundoCliente`).
+- El **servidor** lleva la física y los puntos. En cada `OnTimer()` envía las coordenadas de la pelota y las raquetas al cliente por la FIFO `fifo_coord` (`sprintf` y `write`). Un **hilo** (`pthread`) lee las teclas que llegan por la FIFO `fifo_teclas`. Sigue comunicado con el `logger` por la FIFO `tuberia`.
+- El **cliente** lee las coordenadas (`read` y `sscanf`) y dibuja el juego. Envía las teclas pulsadas al servidor por `fifo_teclas`. Sigue comunicado con el `bot` por el fichero proyectado en memoria `datos`.
+- El `CMakeLists.txt` genera los ejecutables `servidor`, `cliente`, `logger` y `bot`, y enlaza la biblioteca `pthread` en el servidor.
+- Orden de ejecución, cada uno en su terminal y desde `build`: `./logger`, `./servidor`, `./cliente` y `./bot`.
+- La partida termina cuando un jugador alcanza 3 puntos.
+
 ---
 
 ## 📚 Wiki
