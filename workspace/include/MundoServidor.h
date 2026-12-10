@@ -7,6 +7,8 @@
 
 #include <vector>
 #include <pthread.h>
+#include <string>
+#include "Socket.h"
 #include "Plano.h"
 
 #if _MSC_VER > 1000
@@ -38,10 +40,13 @@ public:
 	int puntos1;
 	int puntos2;
         int fd;
-	int fd_coord;
-	int fd_teclas;
+	Socket servidor;
+	std::vector<Socket> conexiones;
+	std::vector<std::string> nombres;
+	pthread_mutex_t mutex;
 	pthread_t thid1;
-	void RecibeComandosJugador();
+	void GestionaConexiones();
+	void RecibeComandosJugador(int indice);
 };
 
 #endif // !defined(AFX_MUNDO_H__9510340A_3D75_485F_93DC_302A43B8039A__INCLUDED_)

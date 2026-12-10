@@ -105,3 +105,13 @@ Asignatura impartida por el **Departamento de Ingeniería Eléctrica, Electróni
 Este repositorio tiene finalidad exclusivamente docente.
 
 Si detectas algún error o tienes alguna sugerencia de mejora, puedes comunicarlo al profesorado de la asignatura.
+
+## Práctica 5: comunicación por sockets
+
+Se sustituyen las FIFOs entre `servidor` y `cliente` por sockets TCP (clase `Socket`, copiada de `external/` a `include/` y `src/`).
+
+- **Servidor** (`MundoServidor`): hace `InitServer` en 127.0.0.1:12345. Un hilo (`GestionaConexiones`) acepta clientes en bucle, recibe el nombre de cada uno y lo guarda junto a su socket en los vectores `conexiones` y `nombres`. Por cada cliente crea un hilo `RecibeComandosJugador(indice)`. Admite 2 clientes y la partida avanza cuando están los dos. En `OnTimer` envía las coordenadas a todos los clientes. El cliente 1 controla la raqueta izquierda (`w`/`s`) y el cliente 2 la derecha (`o`/`l`).
+- **Cliente** (`MundoCliente`): pide el nombre por teclado, se conecta a 127.0.0.1:12345 y lo envía. En `OnTimer` recibe las coordenadas y en `OnKeyboardDown` envía las teclas.
+- `logger` (FIFO con el servidor) y `bot` (memoria compartida con el cliente) siguen funcionando igual.
+
+Orden de ejecución, cada uno en una terminal distinta y desde `build`: `./logger`, `./servidor`, `./cliente`, `./bot` y un segundo `./cliente`.

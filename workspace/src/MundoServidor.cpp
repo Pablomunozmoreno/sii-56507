@@ -27,9 +27,8 @@ CMundo::CMundo()
 CMundo::~CMundo()
 {
 close(fd);
-close(fd_coord);
-	close(fd_teclas);
-	unlink("fifo_coord");
+	servidor.Close();
+	for (size_t i=0;i<conexiones.size();i++) conexiones[i].Close();
 }
 
 void CMundo::InitGL()
@@ -121,165 +120,228 @@ void CMundo::OnDraw()
 	glutSwapBuffers();
 }
 
+
+#include <signal.h>
+
 void CMundo::OnTimer(int value)
 {
-	jugador1.Mueve(0.025f);
-	jugador2.Mueve(0.025f);
-	esfera.Mueve(0.025f);
-	int i;
-	for(i=0;i<paredes.size();i++)
-	{
-		paredes[i].Rebota(esfera);
-		paredes[i].Rebota(jugador1);
-		paredes[i].Rebota(jugador2);
-	}
+    // La partida solo avanza cuando estan conectados los dos jugadores
+    if (conexiones.size() >= 2) {
+        jugador1.Mueve(0.025f);
+        jugador2.Mueve(0.025f);
+        esfera.Mueve(0.025f);
+        int i;
+        for(i=0;i<paredes.size();i++)
+        {
+            paredes[i].Rebota(esfera);
+            paredes[i].Rebota(jugador1);
+            paredes[i].Rebota(jugador2);
+        }
 
-	jugador1.Rebota(esfera);
-	jugador2.Rebota(esfera);
+        jugador1.Rebota(esfera);
+        jugador2.Rebota(esfera);
 
-	if(fondo_izq.Rebota(esfera))
-	{
-		esfera.centro.x=0;
-		esfera.centro.y=rand()/(float)RAND_MAX;
-		esfera.velocidad.x=2+2*rand()/(float)RAND_MAX;
-		esfera.velocidad.y=2+2*rand()/(float)RAND_MAX;
-		puntos2++;
+        if(fondo_izq.Rebota(esfera))
+        {
+            esfera.centro.x=0;
+            esfera.centro.y=rand()/(float)RAND_MAX;
+            esfera.velocidad.x=2+2*rand()/(float)RAND_MAX;
+            esfera.velocidad.y=2+2*rand()/(float)RAND_MAX;
+            puntos2++;
 
-		char mensaje[100];
-		sprintf(mensaje, "Jugador 2 marca 1 punto, lleva un total de %d puntos.", puntos2);
-		write(fd, mensaje, strlen(mensaje) + 1);
-		if(puntos2>=3){
-			close(fd);
-			exit(0);
-		}
-	}
+            char mensaje[100];
+            sprintf(mensaje, "Jugador 2 marca 1 punto, lleva un total de %d puntos.", puntos2);
+            write(fd, mensaje, strlen(mensaje) + 1);
+            if(puntos2>=3){
+                close(fd);
+                exit(0);
+            }
+        }
 
-	if(fondo_dcho.Rebota(esfera))
-	{
-		esfera.centro.x=0;
-		esfera.centro.y=rand()/(float)RAND_MAX;
-		esfera.velocidad.x=-2-2*rand()/(float)RAND_MAX;
-		esfera.velocidad.y=-2-2*rand()/(float)RAND_MAX;
-		puntos1++;
+        if(fondo_dcho.Rebota(esfera))
+        {
+            esfera.centro.x=0;
+            esfera.centro.y=rand()/(float)RAND_MAX;
+            esfera.velocidad.x=-2-2*rand()/(float)RAND_MAX;
+            esfera.velocidad.y=-2-2*rand()/(float)RAND_MAX;
+            puntos1++;
 
-		char mensaje[100];
-		sprintf(mensaje, "Jugador 1 marca 1 punto, lleva un total de %d puntos.", puntos1);
-		write(fd, mensaje, strlen(mensaje) + 1);
-		if(puntos1>=3){
-			close(fd);
-			exit(0);
-		}
-	}
+            char mensaje[100];
+            sprintf(mensaje, "Jugador 1 marca 1 punto, lleva un total de %d puntos.", puntos1);
+            write(fd, mensaje, strlen(mensaje) + 1);
+            if(puntos1>=3){
+                close(fd);
+                exit(0);
+            }
+        }
+    }
 
-	// Enviar las coordenadas al cliente (mensaje de tamaño fijo)
-	char cad[200];
-	memset(cad, 0, sizeof(cad));
-	sprintf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
-		esfera.centro.x, esfera.centro.y,
-		jugador1.x1, jugador1.y1, jugador1.x2, jugador1.y2,
-		jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2,
-		puntos1, puntos2);
-	write(fd_coord, cad, sizeof(cad));
+    // Enviar las coordenadas a todos los clientes conectados (tamaño fijo)
+    char cad[200];
+    memset(cad, 0, sizeof(cad));
+    sprintf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
+        esfera.centro.x, esfera.centro.y,
+        jugador1.x1, jugador1.y1, jugador1.x2, jugador1.y2,
+        jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2,
+        puntos1, puntos2);
+    pthread_mutex_lock(&mutex);
+    for (size_t k=0; k<conexiones.size(); k++)
+        conexiones[k].Send(cad, sizeof(cad));
+    pthread_mutex_unlock(&mutex);
 }
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 {
-	switch(key)
-	{
-	case 'a':jugador1.velocidad.x=-1;break;
-	case 'd':jugador1.velocidad.x=1;break;
-	case 's':jugador1.velocidad.y=-4;break;
-	case 'w':jugador1.velocidad.y=4;break;
-	case 'l':jugador2.velocidad.y=-4;break;
-	case 'o':jugador2.velocidad.y=4;break;
-	}
+    switch(key)
+    {
+    case 'a':jugador1.velocidad.x=-1;break;
+    case 'd':jugador1.velocidad.x=1;break;
+    case 's':jugador1.velocidad.y=-4;break;
+    case 'w':jugador1.velocidad.y=4;break;
+    case 'l':jugador2.velocidad.y=-4;break;
+    case 'o':jugador2.velocidad.y=4;break;
+    }
 }
+
+// Argumentos que se pasan al hilo de cada cliente
+struct ArgsHilo {
+    CMundo* mundo;
+    int indice;
+};
 
 void* hilo_comandos(void* d)
 {
-	CMundo* p = (CMundo*) d;
-	p->RecibeComandosJugador();
-	return NULL;
+    ArgsHilo* a = (ArgsHilo*) d;
+    CMundo* p = a->mundo;
+    int indice = a->indice;
+    delete a;
+    p->RecibeComandosJugador(indice);
+    return NULL;
 }
 
-void CMundo::RecibeComandosJugador()
+void* hilo_conexiones(void* d)
 {
-	// Abrir la FIFO de teclas en modo lectura (solo se bloquea este hilo)
-	fd_teclas = open("fifo_teclas", O_RDONLY);
-	if (fd_teclas < 0) {
-		perror("No se pudo abrir fifo_teclas para lectura");
-		return;
-	}
+    CMundo* p = (CMundo*) d;
+    p->GestionaConexiones();
+    return NULL;
+}
 
-	while (1) {
-		usleep(10);
-		char cad[100];
-		int n = read(fd_teclas, cad, sizeof(cad));
-		if (n <= 0) break;   // el cliente ha cerrado la tuberia
-		unsigned char key;
-		sscanf(cad, "%c", &key);
-		if(key=='s')jugador1.velocidad.y=-4;
-		if(key=='w')jugador1.velocidad.y=4;
-		if(key=='l')jugador2.velocidad.y=-4;
-		if(key=='o')jugador2.velocidad.y=4;
-	}
+void CMundo::GestionaConexiones()
+{
+    while (1) {
+        // Accept es bloqueante: espera a que se conecte un cliente
+        Socket s = servidor.Accept();
+
+        char nombre[100];
+        memset(nombre, 0, sizeof(nombre));
+        if (s.Receive(nombre, sizeof(nombre)) < 0) {
+            s.Close();
+            continue;
+        }
+
+        pthread_mutex_lock(&mutex);
+        if (conexiones.size() >= 2) {
+            pthread_mutex_unlock(&mutex);
+            printf("Conexion rechazada (ya hay dos jugadores): %s\n", nombre);
+            s.Close();
+            continue;
+        }
+        conexiones.push_back(s);
+        nombres.push_back(nombre);
+        int indice = conexiones.size() - 1;
+        pthread_mutex_unlock(&mutex);
+
+        printf("Cliente %d conectado: %s\n", indice + 1, nombre);
+
+        // Un hilo por cliente para recibir sus teclas
+        ArgsHilo* args = new ArgsHilo;
+        args->mundo = this;
+        args->indice = indice;
+        pthread_t th;
+        pthread_create(&th, NULL, hilo_comandos, args);
+        pthread_detach(th);
+    }
+}
+
+void CMundo::RecibeComandosJugador(int indice)
+{
+    while (1) {
+        usleep(10);
+        char cad[100];
+        // Receive devuelve -1 si el cliente cierra la conexion
+        if (conexiones[indice].Receive(cad, sizeof(cad)) < 0) break;
+        unsigned char key;
+        sscanf(cad, "%c", &key);
+        if (indice == 0) {
+            // Primer cliente: raqueta izquierda
+            if(key=='s')jugador1.velocidad.y=-4;
+            if(key=='w')jugador1.velocidad.y=4;
+        } else {
+            // Segundo cliente: raqueta derecha
+            if(key=='l')jugador2.velocidad.y=-4;
+            if(key=='o')jugador2.velocidad.y=4;
+        }
+    }
 }
 
 void CMundo::Init()
 {
-	Plano p;
-	//pared inferior
-	p.x1=-7;p.y1=-5;
-	p.x2=7;p.y2=-5;
-	paredes.push_back(p);
+    Plano p;
+    //pared inferior
+    p.x1=-7;p.y1=-5;
+    p.x2=7;p.y2=-5;
+    paredes.push_back(p);
 
-	//superior
-	p.x1=-7;p.y1=5;
-	p.x2=7;p.y2=5;
-	paredes.push_back(p);
+    //superior
+    p.x1=-7;p.y1=5;
+    p.x2=7;p.y2=5;
+    paredes.push_back(p);
 
-	fondo_izq.r=0;
-	fondo_izq.x1=-7;fondo_izq.y1=-5;
-	fondo_izq.x2=-7;fondo_izq.y2=5;
+    fondo_izq.r=0;
+    fondo_izq.x1=-7;fondo_izq.y1=-5;
+    fondo_izq.x2=-7;fondo_izq.y2=5;
 
-	fondo_dcho.r=0;
-	fondo_dcho.x1=7;fondo_dcho.y1=-5;
-	fondo_dcho.x2=7;fondo_dcho.y2=5;
+    fondo_dcho.r=0;
+    fondo_dcho.x1=7;fondo_dcho.y1=-5;
+    fondo_dcho.x2=7;fondo_dcho.y2=5;
 
-	//a la izq
-	jugador1.g=0;
-	jugador1.x1=-6;jugador1.y1=-1;
-	jugador1.x2=-6;jugador1.y2=1;
+    //a la izq
+    jugador1.g=0;
+    jugador1.x1=-6;jugador1.y1=-1;
+    jugador1.x2=-6;jugador1.y2=1;
 
-	//a la dcha
-	jugador2.g=0;
-	jugador2.x1=6;jugador2.y1=-1;
-	jugador2.x2=6;jugador2.y2=1;
+    //a la dcha
+    jugador2.g=0;
+    jugador2.x1=6;jugador2.y1=-1;
+    jugador2.x2=6;jugador2.y2=1;
 
-	esfera.velocidad.x=3.0f;
-	esfera.velocidad.y=3.0f;
+    esfera.velocidad.x=3.0f;
+    esfera.velocidad.y=3.0f;
 
-	puntos1=0;
-	puntos2=0;
-	fd_teclas=-1;
+    puntos1=0;
+    puntos2=0;
 
-	// Abrir la tuberia del logger en modo escritura
-	fd = open("tuberia", O_WRONLY);
-	if (fd < 0) {
-		perror("No se pudo abrir la tuberia para escritura");
-	}
+    pthread_mutex_init(&mutex, NULL);
+    // Si un cliente se desconecta, que el servidor no muera por SIGPIPE
+    signal(SIGPIPE, SIG_IGN);
+    // Reservamos sitio para que el vector no se reubique mientras los hilos lo usan
+    conexiones.reserve(4);
+    nombres.reserve(4);
 
-	// Crear la FIFO de coordenadas (servidor -> cliente) y abrirla en modo escritura
-	unlink("fifo_coord");
-	if (mkfifo("fifo_coord", 0666) < 0) {
-		perror("No se pudo crear fifo_coord");
-	}
-	fd_coord = open("fifo_coord", O_WRONLY);
-	if (fd_coord < 0) {
-		perror("No se pudo abrir fifo_coord para escritura");
-	}
+    // Abrir la tuberia del logger en modo escritura
+    fd = open("tuberia", O_WRONLY);
+    if (fd < 0) {
+        perror("No se pudo abrir la tuberia para escritura");
+    }
 
-	// Crear el hilo que recibe las teclas del cliente
-	pthread_create(&thid1, NULL, hilo_comandos, this);
+    // Socket de conexion: enlazar a IP y puerto y escuchar
+    char ip[] = "127.0.0.1";
+    int puerto = 12345;
+    if (servidor.InitServer(ip, puerto) < 0) {
+        printf("No se pudo iniciar el servidor en %s:%d\n", ip, puerto);
+        exit(1);
+    }
+
+    // Hilo que acepta conexiones de clientes
+    pthread_create(&thid1, NULL, hilo_conexiones, this);
 }
-

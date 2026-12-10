@@ -26,9 +26,7 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
-close(fd_coord);
-	close(fd_teclas);
-	unlink("fifo_teclas");
+comunicacion.Close();
 munmap(pdatos, sizeof(DatosMemCompartida));
 }
 
@@ -123,10 +121,10 @@ void CMundo::OnDraw()
 
 void CMundo::OnTimer(int value)
 {
-	// Recibir las coordenadas enviadas por el servidor
+	// Recibir las coordenadas enviadas por el servidor por el socket
 	char cad[200];
-	int n = read(fd_coord, cad, sizeof(cad));
-	if (n <= 0) {
+	int n = comunicacion.Receive(cad, sizeof(cad));
+	if (n < 0) {
 		// El servidor ha terminado: cerramos el cliente
 		exit(0);
 	}
@@ -149,11 +147,11 @@ void CMundo::OnTimer(int value)
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 {
-	// Enviar la tecla pulsada al servidor (mensaje de tamaño fijo)
+	// Enviar la tecla pulsada al servidor por el socket (tamaño fijo)
 	char cad[100];
 	memset(cad, 0, sizeof(cad));
 	sprintf(cad, "%c", key);
-	write(fd_teclas, cad, sizeof(cad));
+	comunicacion.Send(cad, sizeof(cad));
 }
 
 void CMundo::Init()
@@ -193,27 +191,26 @@ void CMundo::Init()
 	puntos1=0;
 	puntos2=0;
 
-	// Crear la FIFO de teclas (cliente -> servidor). Se crea ANTES de abrir fifo_coord
-	unlink("fifo_teclas");
-	if (mkfifo("fifo_teclas", 0666) < 0) {
-		perror("No se pudo crear fifo_teclas");
-	}
+	// Pedir el nombre por teclado
+	char nombre[100];
+	memset(nombre, 0, sizeof(nombre));
+	printf("Introduce tu nombre: ");
+	fflush(stdout);
+	scanf("%99s", nombre);
 
-	// Abrir la FIFO de coordenadas en modo lectura (la crea el servidor)
-	fd_coord = open("fifo_coord", O_RDONLY);
-	if (fd_coord < 0) {
-		perror("No se pudo abrir fifo_coord para lectura (esta el servidor en ejecucion?)");
+	// Conectar con el servidor (IP y puerto del servidor)
+	char ip[] = "127.0.0.1";
+	int puerto = 12345;
+	if (comunicacion.Connect(ip, puerto) < 0) {
+		printf("No se pudo conectar con el servidor %s:%d (esta el servidor en ejecucion?)\n", ip, puerto);
 		exit(1);
 	}
 
-	// Abrir la FIFO de teclas en modo escritura (espera a que el servidor abra su extremo)
-	fd_teclas = open("fifo_teclas", O_WRONLY);
-	if (fd_teclas < 0) {
-		perror("No se pudo abrir fifo_teclas para escritura");
-	}
+	// Enviar el nombre al servidor
+	comunicacion.Send(nombre, sizeof(nombre));
 
 	// Fichero proyectado en memoria (para el bot)
-	int fdmem = open("datos", O_RDWR | O_CREAT | O_TRUNC, 0666);
+	int fdmem = open("datos", O_RDWR | O_CREAT, 0666);
 	if (fdmem < 0) {
 		perror("No se pudo crear el fichero datos");
 	}
@@ -223,3 +220,5 @@ void CMundo::Init()
 	close(fdmem);
 	pdatos->accion = 0;
 }
+
+

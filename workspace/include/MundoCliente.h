@@ -6,6 +6,7 @@
 #define AFX_MUNDO_H__9510340A_3D75_485F_93DC_302A43B8039A__INCLUDED_
 
 #include <vector>
+#include "Socket.h"
 #include "Plano.h"
 #include "DatosMemCompartida.h"
 
@@ -37,8 +38,7 @@ public:
 
 	int puntos1;
 	int puntos2;
-        int fd_coord;
-	int fd_teclas;
+        Socket comunicacion;
 DatosMemCompartida *pdatos;
 };
 
